@@ -1,11 +1,11 @@
-// Catálogo poblado dinámicamente desde la base de datos
-let modalidadesCache = {};
-
-function resolverUrlArchivo(rawPath) {
+// Helpers reutilizables alineados con feed.js para resolver imágenes y datos de perfil desde BD / storage
+function resolverUrlAvatar(rawPath) {
     if (!rawPath || typeof rawPath !== 'string') return '';
     const limpio = rawPath.trim();
     if (!limpio) return '';
-    if (/^https?:\/\//i.test(limpio) || limpio.startsWith('/')) return limpio;
+    if (/^https?:\/\//i.test(limpio) || limpio.startsWith('/')) {
+        return limpio;
+    }
     return `/storage/${limpio}`;
 }
 
@@ -15,10 +15,10 @@ function renderizarAvatarElemento(contenedor, rawPath, textoFallback, altTexto) 
     const mostrarInicial = () => {
         contenedor.innerHTML = '';
         contenedor.classList.add('bg-primary', 'text-white');
-        contenedor.textContent = (textoFallback || 'U').trim().charAt(0).toUpperCase() || 'U';
+        contenedor.textContent = (textoFallback || 'E').trim().charAt(0).toUpperCase() || 'E';
     };
 
-    const url = resolverUrlArchivo(rawPath);
+    const url = resolverUrlAvatar(rawPath);
     if (!url) {
         mostrarInicial();
         return;
@@ -28,7 +28,9 @@ function renderizarAvatarElemento(contenedor, rawPath, textoFallback, altTexto) 
     contenedor.innerHTML = `<img src="${url}" alt="${altTexto || 'Avatar'}" class="w-100 h-100" style="object-fit: cover; border-radius: 50%;">`;
 
     const img = contenedor.querySelector('img');
-    if (img) img.addEventListener('error', mostrarInicial);
+    if (img) {
+        img.addEventListener('error', mostrarInicial);
+    }
 }
 
 function tieneDatosObjeto(obj) {
@@ -40,7 +42,6 @@ function normalizarUsuario(raw) {
     return raw.usuario || raw.user || raw.data || raw;
 }
 
-// Determina explícitamente si la cuenta es de empresa
 function esCuentaEmpresa(usuarioObj) {
     const u = normalizarUsuario(usuarioObj);
     if (!u || typeof u !== 'object') return false;
@@ -67,40 +68,55 @@ function obtenerNombreMostrable(usuarioObj, vacante = {}) {
     const u = normalizarUsuario(usuarioObj);
     const emp = tieneDatosObjeto(vacante.empresa)
         ? vacante.empresa
-        : (tieneDatosObjeto(u?.empresa) ? u.empresa : {});
+        : (tieneDatosObjeto(u?.empresa) ? u.empresa : null);
 
-    if (tieneDatosObjeto(emp)) {
-        const nomEmp = emp.nombreEmpresa || emp.nombre_empresa || emp.razonSocial || emp.nombre;
-        if (nomEmp) return nomEmp.trim();
+    if (emp) {
+        const nomEmp = emp.nombreEmpresa || emp.nombre_empresa || emp.razonSocial || emp.razon_social || emp.nombre;
+        if (nomEmp) return String(nomEmp).trim();
     }
 
     if (tieneDatosObjeto(u?.alumno)) {
         const alu = u.alumno;
-        const nomAlu = `${alu.nombre || ''} ${alu.apellidoPaterno || ''}`.trim();
+        const nomAlu = `${alu.nombre || ''} ${alu.apellidoPaterno || alu.primerApellido || ''}`.trim();
         if (nomAlu) return nomAlu;
     }
 
-    return (
+    return String(
         u?.nombreEmpresa ||
+        u?.nombre_empresa ||
         u?.nombre ||
         u?.name ||
         u?.email ||
-        'Usuario'
+        'Empresa'
     ).trim();
 }
 
-function obtenerLogoEmpresa(usuarioObj, vacante = {}) {
+function obtenerRutaAvatarUsuario(usuarioObj, vacante = {}) {
     const u = normalizarUsuario(usuarioObj);
     return (
         vacante.empresa?.avatar ||
         vacante.empresa?.logo ||
+        vacante.empresa?.logo_empresa ||
+        vacante.empresa?.foto ||
+        vacante.empresa?.foto_perfil ||
+        u?.avatar ||
+        u?.foto ||
+        u?.foto_perfil ||
         u?.empresa?.avatar ||
         u?.empresa?.logo ||
-        u?.avatar ||
+        u?.empresa?.logo_empresa ||
+        u?.empresa?.foto ||
+        u?.empresa?.foto_perfil ||
         u?.alumno?.avatar ||
+        u?.alumno?.foto ||
+        u?.alumno?.foto_perfil ||
         ''
     );
 }
+
+// Catálogo poblado dinámicamente desde la base de datos
+let modalidadesCache = {};
+const perfilesEmpresaCache = {};
 
 function getToken() {
     return localStorage.getItem('auth_token') ||
@@ -145,7 +161,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     cargarVacantes();
 });
 
-// Obtiene las modalidades directamente desde la base de datos vía API
 async function cargarModalidadesDesdeBD() {
     const select = document.getElementById('idModalidadVacante');
     if (!select) return;
@@ -179,7 +194,6 @@ async function cargarModalidadesDesdeBD() {
     }
 }
 
-// Muestra el formulario de agregar vacante solo si es empresa; si es alumno, solo ve vacantes
 function aplicarVistaSegunTipoUsuario() {
     const usuario = normalizarUsuario(JSON.parse(localStorage.getItem('usuario') || '{}'));
     const esEmpresa = esCuentaEmpresa(usuario);
@@ -221,6 +235,28 @@ async function sincronizarUsuario() {
             localStorage.setItem('usuario', JSON.stringify(usuario));
             aplicarVistaSegunTipoUsuario();
         }
+    } catch (e) {
+        console.warn('Error al sincronizar perfil en Vacantes:', e);
+    }
+}
+
+async function completarDatosEmpresaSiFaltan(autorId, linkEl, avatarEl) {
+    if (!autorId) return;
+
+    try {
+        if (!perfilesEmpresaCache[autorId]) {
+            const res = await fetch(`/api/usuarios/${autorId}/perfil`, getFetchOptions('GET'));
+            if (!res.ok) return;
+            const data = await res.json();
+            perfilesEmpresaCache[autorId] = normalizarUsuario(data);
+        }
+
+        const perfil = perfilesEmpresaCache[autorId];
+        const nombre = obtenerNombreMostrable(perfil, {});
+        const avatar = obtenerRutaAvatarUsuario(perfil, {});
+
+        if (nombre && linkEl) linkEl.textContent = nombre;
+        if (avatarEl) renderizarAvatarElemento(avatarEl, avatar, nombre || 'E', nombre || 'Empresa');
     } catch (e) {}
 }
 
@@ -284,10 +320,16 @@ function crearCardVacante(vacante) {
     const miId = localUser.idUsuario || localUser.id;
     const soyEmpresa = esCuentaEmpresa(localUser);
 
-    const usuarioObj = vacante.usuario || vacante.empresa?.usuario || {};
-    const autorId = vacante.idUsuario ?? usuarioObj.idUsuario ?? usuarioObj.id ?? null;
+    const usuarioCrudo = vacante.usuario || vacante.user || vacante.empresa?.usuario || {};
+    const autorId = vacante.idUsuario ?? vacante.id_usuario ?? usuarioCrudo.idUsuario ?? usuarioCrudo.id ?? null;
+
+    // Si es la vacante del usuario logueado, fusiona con su perfil completo de localStorage
+    const usuarioObj = (miId && autorId && String(miId) === String(autorId))
+        ? { ...localUser, ...usuarioCrudo, empresa: { ...(localUser.empresa || {}), ...(usuarioCrudo.empresa || {}) } }
+        : usuarioCrudo;
+
     const nombreEmpresa = obtenerNombreMostrable(usuarioObj, vacante);
-    const logoUrl = obtenerLogoEmpresa(usuarioObj, vacante);
+    const logoUrl = obtenerRutaAvatarUsuario(usuarioObj, vacante);
     const inicial = nombreEmpresa.charAt(0).toUpperCase() || 'E';
 
     const puesto = vacante.puesto || 'Vacante';
@@ -312,7 +354,7 @@ function crearCardVacante(vacante) {
 
     const fechaOrigen = vacante.published_at || vacante.created_at;
     const fecha = fechaOrigen ? new Date(fechaOrigen).toLocaleDateString() : '';
-    const idVacante = vacante.idVacante;
+    const idVacante = vacante.idVacante ?? vacante.id;
 
     const esMia = soyEmpresa && Boolean(autorId && miId && String(autorId) === String(miId));
 
@@ -335,10 +377,10 @@ function crearCardVacante(vacante) {
     ].filter(Boolean).join(' ');
 
     const autorLink = autorId
-        ? `<a href="/usuarios/${autorId}/perfil" class="fw-bold text-dark text-decoration-none">${nombreEmpresa}</a>`
-        : `<span class="fw-bold text-dark">${nombreEmpresa}</span>`;
+        ? `<a href="/usuarios/${autorId}/perfil" class="autor-empresa-link fw-bold text-dark text-decoration-none">${nombreEmpresa}</a>`
+        : `<span class="autor-empresa-link fw-bold text-dark">${nombreEmpresa}</span>`;
 
-    const multimediaUrl = resolverUrlArchivo(vacante.multimedia);
+    const multimediaUrl = resolverUrlAvatar(vacante.multimedia);
     const multimediaHtml = multimediaUrl
         ? `<div class="mt-3 text-center">
              <img src="${multimediaUrl}" class="img-fluid rounded shadow-sm w-100" style="max-height: 400px; object-fit: cover;" alt="Imagen de la vacante">
@@ -367,7 +409,19 @@ function crearCardVacante(vacante) {
         </div>
     `;
 
-    renderizarAvatarElemento(card.querySelector('.avatar-circle'), logoUrl, nombreEmpresa, nombreEmpresa);
+    const avatarEl = card.querySelector('.avatar-circle');
+    const linkEl = card.querySelector('.autor-empresa-link');
+    renderizarAvatarElemento(avatarEl, logoUrl, nombreEmpresa, nombreEmpresa);
+
+    if (linkEl) {
+        linkEl.addEventListener('mouseenter', () => linkEl.classList.add('text-primary'));
+        linkEl.addEventListener('mouseleave', () => linkEl.classList.remove('text-primary'));
+    }
+
+    if (autorId && (!nombreEmpresa || nombreEmpresa === 'Empresa' || !logoUrl)) {
+        completarDatosEmpresaSiFaltan(autorId, linkEl, avatarEl);
+    }
+
     return card;
 }
 
@@ -471,7 +525,7 @@ function editarVacante(vacante) {
     if (checkEliminar) checkEliminar.checked = false;
     if (contEliminar) contEliminar.classList.toggle('d-none', !vacante.multimedia);
 
-    form.dataset.editId = vacante.idVacante;
+    form.dataset.editId = vacante.idVacante ?? vacante.id;
     document.getElementById('tituloFormVacante').innerHTML = '<i class="bi bi-pencil-square text-warning me-1"></i> Editar Vacante';
     document.getElementById('btnPublicarVacante').textContent = 'Guardar Cambios';
     document.getElementById('btnCancelarEdicion').classList.remove('d-none');
