@@ -71,4 +71,10 @@ class User extends Authenticatable
     {
         return $this->hasMany(Postulacion::class, 'idUsuario', 'idUsuario');
     }
+
+    // Relación: Un usuario tiene un registro de administrador
+    public function administrador()
+    {
+        return $this->hasOne(Administrador::class, 'idUsuario', 'idUsuario');
+    }
 }
