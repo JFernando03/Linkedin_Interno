@@ -57,6 +57,9 @@ class UpdatePerfilRequest extends FormRequest
             $rules['numeroEmpleado'] = ['sometimes','string','max:50',
                 Rule::unique('administradores', 'numeroEmpleado')->ignore($userId, 'idUsuario'),
             ];
+            $rules['username'] = ['sometimes','string','max:50',
+                Rule::unique('administradores', 'username')->ignore($userId, 'idUsuario'),
+            ];
         }
 
         return $rules;

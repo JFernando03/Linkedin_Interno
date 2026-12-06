@@ -29,6 +29,7 @@ class BuscadorController extends Controller
         $usuarios = User::query()
             ->leftJoin('alumnos', 'usuarios.idUsuario', '=', 'alumnos.idUsuario')
             ->leftJoin('empresas', 'usuarios.idUsuario', '=', 'empresas.idUsuario')
+            ->leftJoin('administradores', 'usuarios.idUsuario', '=', 'administradores.idUsuario')
             ->select([
                 'usuarios.idUsuario',
                 'usuarios.idRol',
@@ -38,12 +39,14 @@ class BuscadorController extends Controller
                 'alumnos.apellidoPaterno',
                 'alumnos.apellidoMaterno',
                 'empresas.nombreEmpresa',
+                'administradores.username',
             ])
             ->where(function ($query) use ($like) {
                 $query->where('empresas.nombreEmpresa', 'ilike', $like)
                     ->orWhere('alumnos.nombre', 'ilike', $like)
                     ->orWhere('alumnos.apellidoPaterno', 'ilike', $like)
                     ->orWhere('alumnos.apellidoMaterno', 'ilike', $like)
+                    ->orWhere('administradores.username', 'ilike', $like)
                     ->orWhereRaw(
                         'CONCAT_WS(\' \', alumnos.nombre, alumnos."apellidoPaterno", alumnos."apellidoMaterno") ILIKE ?',
                         [$like]
@@ -58,12 +61,23 @@ class BuscadorController extends Controller
                     $u->apellidoMaterno,
                 ])));
 
+                $tipo = 'alumno';
+                $titulo = $nombreCompleto;
+
+                if ((int) $u->idRol === 2 || $u->nombreEmpresa) {
+                    $tipo = 'empresa';
+                    $titulo = $u->nombreEmpresa;
+                } elseif ((int) $u->idRol === 3 || $u->username) {
+                    $tipo = 'administrador';
+                    $titulo = $u->username ?: 'Administrador';
+                }
+
                 return [
                     'idUsuario' => $u->idUsuario,
                     'idRol'     => $u->idRol,
-                    'tipo'      => $u->nombreEmpresa ? 'empresa' : 'alumno',
-                    'titulo'    => $u->nombreEmpresa ?: $nombreCompleto,
-                    'subtitulo' => $u->nombreEmpresa ? $u->email : ($nombreCompleto ?: $u->email),
+                    'tipo'      => $tipo,
+                    'titulo'    => $titulo ?: $u->email,
+                    'subtitulo' => $u->email,
                     'avatar'    => $u->avatar,
                 ];
             });

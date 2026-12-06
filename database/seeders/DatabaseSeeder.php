@@ -159,6 +159,7 @@ class DatabaseSeeder extends Seeder
             ['idUsuario' => $adminUser->idUsuario],
             [
                 'numeroEmpleado' => 'ADM-0001',
+                'username' => 'admin_sistema'
             ]
         );
     }

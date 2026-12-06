@@ -14,6 +14,7 @@ class Administrador extends Model
 
     protected $fillable = [
         'idUsuario',
+        'username',
         'numeroEmpleado',
     ];
 

@@ -120,8 +120,8 @@ class PerfilController extends Controller
             }
 
             // 4. Actualizar datos de Administrador si existe
-            if ($administrador && $request->filled('numeroEmpleado')) {
-                $administrador->update($request->only('numeroEmpleado'));
+            if ($administrador && ($request->filled('username') || $request->filled('numeroEmpleado'))) {
+                $administrador->update($request->only('username', 'numeroEmpleado'));
             }
         });
 
