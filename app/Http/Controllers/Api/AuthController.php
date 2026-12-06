@@ -26,8 +26,8 @@ class AuthController extends Controller
 
         $token = $usuario->createToken('auth_token')->plainTextToken;
 
-        // Carga dinámicamente el perfil correspondiente (alumno o empresa) junto con sus relaciones secundarias
-        $usuario->load(['alumno.carrera', 'empresa.industria']);
+        // Carga dinámicamente el perfil correspondiente (alumno, empresa o administrador) junto con sus relaciones secundarias
+        $usuario->load(['alumno.carrera', 'empresa.industria', 'administrador']);
 
         return response()->json([
             'message' => 'Inicio de sesión exitoso',
