@@ -29,6 +29,11 @@ class PerfilController extends Controller
             $relations[] = 'empresa.industria';
         }
 
+        // Si el usuario tiene un perfil de administrador
+        if ($usuario->administrador) {
+            $relations[] = 'administrador';
+        }
+
         $usuario->load($relations);
 
         return response()->json([
@@ -51,6 +56,8 @@ class PerfilController extends Controller
             $relaciones[] = 'alumno.habilidades';
         } elseif ($usuario->empresa) {
             $relaciones[] = 'empresa.industria';
+        } elseif ($usuario->administrador) {
+            $relaciones[] = 'administrador';
         }
 
         $usuario->load($relaciones);
