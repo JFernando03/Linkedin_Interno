@@ -7,6 +7,7 @@ use App\Http\Requests\UpdatePerfilRequest;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 
 class PerfilController extends Controller
@@ -74,13 +75,18 @@ class PerfilController extends Controller
         $usuario = $request->user();
         $alumno = $usuario->alumno;
         $empresa = $usuario->empresa;
+        $administrador = $usuario->administrador;
 
-        DB::transaction(function () use ($request, $usuario, $alumno, $empresa) {
+        DB::transaction(function () use ($request, $usuario, $alumno, $empresa, $administrador) {
             // 1. Actualizar datos base de la tabla usuarios
             $dataUsuario = $request->only('sobreMi', 'email', 'telefono');
 
             if (array_key_exists('telefono', $dataUsuario) && is_null($dataUsuario['telefono'])) {
                 $dataUsuario['telefono'] = '';
+            }
+
+            if ($request->filled('password')) {
+                $dataUsuario['password'] = Hash::make($request->password);
             }
 
             if ($request->hasFile('avatar')) {
@@ -112,16 +118,24 @@ class PerfilController extends Controller
                 $dataEmpresa = $request->only('nombreEmpresa', 'idIndustria', 'paginaWeb');
                 $empresa->update($dataEmpresa);
             }
+
+            // 4. Actualizar datos de Administrador si existe
+            if ($administrador && $request->filled('numeroEmpleado')) {
+                $administrador->update($request->only('numeroEmpleado'));
+            }
         });
 
         // Cargar dinámicamente las relaciones para la respuesta
-        $relaciones = [];
+        $relaciones = ['rol'];
         if ($usuario->alumno) {
             $relaciones[] = 'alumno.carrera';
             $relaciones[] = 'alumno.habilidades';
         }
         if ($usuario->empresa) {
             $relaciones[] = 'empresa.industria';
+        }
+        if ($usuario->administrador) {
+            $relaciones[] = 'administrador';
         }
 
         $usuario->load($relaciones);

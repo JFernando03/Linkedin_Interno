@@ -32,6 +32,7 @@ class UpdatePerfilRequest extends FormRequest
             'email'    => ['sometimes', 'email', Rule::unique('usuarios', 'email')->ignore($userId, 'idUsuario')],
             'telefono' => 'nullable|digits:10',
             'avatar'   => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
+            'password' => 'sometimes|nullable|string|min:8',
         ];
 
         // Si el usuario es un alumno, añadimos sus reglas específicas
@@ -49,6 +50,13 @@ class UpdatePerfilRequest extends FormRequest
             $rules['nombreEmpresa'] = 'sometimes|string|max:255';
             $rules['idIndustria']   = 'sometimes|integer|exists:industrias,idIndustria';
             $rules['paginaWeb']     = 'nullable|url|max:255';
+        }
+
+        // Si el usuario es un administrador, añadimos sus reglas específicas
+        if ($user->administrador) {
+            $rules['numeroEmpleado'] = ['sometimes','string','max:50',
+                Rule::unique('administradores', 'numeroEmpleado')->ignore($userId, 'idUsuario'),
+            ];
         }
 
         return $rules;
