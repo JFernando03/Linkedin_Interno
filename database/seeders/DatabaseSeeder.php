@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Administrador;
 use App\Models\Alumno;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
@@ -139,6 +140,25 @@ class DatabaseSeeder extends Seeder
                 'apellidoMaterno' => 'Bojorquez',
                 'idCarrera' => 1,
                 'semestre' => 6,
+            ]
+        );
+
+        // --- Administrador ---
+        $adminUser = User::firstOrCreate(
+            ['email' => 'admin@gmail.com'],
+            [
+                'email'    => 'admin@gmail.com',
+                'password' => Hash::make('123456'),
+                'idRol'    => 3,
+                'sobreMi'  => 'Administrador del sistema',
+                'telefono' => '1122334455',
+            ]
+        );
+
+        Administrador::firstOrCreate(
+            ['idUsuario' => $adminUser->idUsuario],
+            [
+                'numeroEmpleado' => 'ADM-0001',
             ]
         );
     }
