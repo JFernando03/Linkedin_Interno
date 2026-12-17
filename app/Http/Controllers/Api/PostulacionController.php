@@ -42,7 +42,8 @@ class PostulacionController extends Controller
 
         // Disparar alerta en MongoDB sin romper la postulación si falla Mongo
         try {
-            $nombreAlumno = trim(($usuario->nombre ?? '') . ' ' . ($usuario->apellido_paterno ?? $usuario->apellidos ?? ''));
+            $alumno = $usuario->alumno;
+            $nombreAlumno = trim(($alumno?->nombre ?? '') . ' ' . ($alumno?->apellidoPaterno ?? ''));
             if ($nombreAlumno === '') {
                 $nombreAlumno = 'Un alumno';
             }

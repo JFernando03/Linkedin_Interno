@@ -68,8 +68,12 @@ class PublicacionController extends Controller
                 ], 404);
             }
 
-            // Verificar que el usuario autenticado sea el dueño de la publicación
-            if ($publicacion->idUsuario !== $request->user()->idUsuario) {
+            $usuario = $request->user();
+            $esAdmin = (int) $usuario->idRol === 3;
+            $esOwner = (int) $publicacion->idUsuario === (int) $usuario->idUsuario;
+
+            // Verificar que el usuario autenticado sea el dueño o un Administrador
+            if (!$esAdmin && !$esOwner) {
                 return response()->json([
                     'success' => false,
                     'message' => 'No tienes autorización para editar esta publicación',
@@ -79,14 +83,14 @@ class PublicacionController extends Controller
             $data = $request->validated();
 
             // Manejar el archivo multimedia si se envía uno nuevo
-            if($request->hasFile('multimedia')){
+            if ($request->hasFile('multimedia')) {
                 // Si tenía un archivo anterior, lo eliminamos del Storage público
-                if($publicacion->multimedia && Storage::disk('public')->exists($publicacion->multimedia)){
+                if ($publicacion->multimedia && Storage::disk('public')->exists($publicacion->multimedia)) {
                     Storage::disk('public')->delete($publicacion->multimedia);
                 }
 
                 // Guardar nueva multimedia
-                $data['multimedia'] = $request->file('multimedia')->store('publicaciones','public');
+                $data['multimedia'] = $request->file('multimedia')->store('publicaciones', 'public');
             }
 
             // Actualizar publicación con los datos validados
@@ -95,10 +99,9 @@ class PublicacionController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => 'Publicación actualizada exitosamente',
-                'publicacion' => $publicacion
+                'publicacion' => $publicacion,
             ], 200);
-
-        } catch (\Exception $e){
+        } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
                 'message' => 'Ocurrió un error en el servidor',
@@ -109,33 +112,41 @@ class PublicacionController extends Controller
 
     public function destroy(Request $request, $idPublicacion){
         try{
-            $usuario = $request->user();
+            // Buscar la publicación
+            $publicacion = Publicacion::find($idPublicacion);
 
-            //Buscar la publicacion
-            $publicacion = Publicacion::where('idPublicacion', $idPublicacion)
-                                        ->where('idUsuario', $usuario->idUsuario) 
-                                        ->first();
-                                        
-            if(!$publicacion){
+            if (!$publicacion) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Publicacion no encontrado',
+                    'message' => 'Publicación no encontrada',
                 ], 404);
             }
 
-            //Si tiene un archivo multimedia, eliminarlo del Storage público
-            if($publicacion->multimedia && Storage::disk('public')->exists($publicacion->multimedia)){
+            $usuario = $request->user();
+            $esAdmin = (int) $usuario->idRol === 3;
+            $esOwner = (int) $publicacion->idUsuario === (int) $usuario->idUsuario;
+
+            // Verificar permisos (solo el dueño o un Administrador)
+            if (!$esAdmin && !$esOwner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No tienes autorización para eliminar esta publicación',
+                ], 403);
+            }
+
+            // Si tiene un archivo multimedia, eliminarlo del Storage público
+            if ($publicacion->multimedia && Storage::disk('public')->exists($publicacion->multimedia)) {
                 Storage::disk('public')->delete($publicacion->multimedia);
             }
             
-            //Eliminar el registro de la base de datos
+            // Eliminar el registro de la base de datos
             $publicacion->delete();
 
             return response()->json([
                 'success' => true,
                 'message' => 'Eliminación de publicacion exitosa',
-            ],200);
-        } catch (\Exception $e){
+            ], 200);
+        } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
                 'message' => 'Ocurrio un error en el servidor',

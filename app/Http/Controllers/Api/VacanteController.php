@@ -144,8 +144,12 @@ class VacanteController extends Controller
                 ], 404);
             }
 
-            // 2. Verificar que sea la empresa creadora
-            if ($vacante->idUsuario !== $request->user()->idUsuario) {
+            // 2. Verificar permisos (Solo la empresa creadora o un Administrador)
+            $usuario = $request->user();
+            $esAdmin = (int) $usuario->idRol === 3;
+            $esOwner = (int) $vacante->idUsuario === (int) $usuario->idUsuario;
+
+            if (!$esAdmin && !$esOwner) {
                 return response()->json([
                     'success' => false,
                     'message' => 'No tienes autorización para editar esta vacante',
@@ -168,7 +172,7 @@ class VacanteController extends Controller
 
             // Cargar relaciones para la respuesta
             $vacante->load(['usuario.empresa', 'modalidad']);
-            $vacante->setAttribute('esMia', true);
+            $vacante->setAttribute('esMia', $esOwner);
 
             return response()->json([
                 'success' => true,
