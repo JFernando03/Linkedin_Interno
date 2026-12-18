@@ -103,4 +103,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/postulaciones/alumno', [PostulacionController::class, 'indexPostulacionesAlumno']);
     Route::get('/vacantes/{idVacante}/postulaciones', [PostulacionController::class, 'indexPorVacante']);
     Route::patch('/postulaciones/{idPostulacion}/estado', [PostulacionController::class, 'updateEstado']);
+
+    // Ruta para que el administrador edite el perfil de otro usuario (HU-36)
+    Route::put('/usuarios/{id}/perfil', [PerfilController::class, 'updateByAdmin'])
+        ->whereNumber('id');
 });

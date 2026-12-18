@@ -3,11 +3,15 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\AdminUpdatePerfilRequest;
 use App\Http\Requests\UpdatePerfilRequest;
 use App\Models\User;
+use App\Models\Notificacion;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 class PerfilController extends Controller
@@ -143,6 +147,123 @@ class PerfilController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Perfil actualizado exitosamente',
+            'usuario' => $usuario,
+        ], 200);
+    }
+
+    public function updateByAdmin(AdminUpdatePerfilRequest $request, int $id)
+    {
+        $usuario = User::with(['alumno', 'empresa'])->find($id);
+
+        if (!$usuario) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Usuario no encontrado.',
+            ], 404);
+        }
+
+        if ((int) $usuario->idRol === 3) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No puedes editar cuentas de administrador desde este endpoint. Usa PUT /perfil para tu propia cuenta.',
+            ], 403);
+        }
+
+        $validated = $request->validated();
+        $alumno = $usuario->alumno;
+        $empresa = $usuario->empresa;
+
+        DB::transaction(function () use ($request, $validated, $usuario, $alumno, $empresa) {
+            // 1. Datos base de usuarios
+            $dataUsuario = Arr::only($validated, ['sobreMi', 'email', 'telefono']);
+
+            if (array_key_exists('telefono', $dataUsuario) && is_null($dataUsuario['telefono'])) {
+                $dataUsuario['telefono'] = '';
+            }
+
+            if ($request->hasFile('avatar')) {
+                if ($usuario->avatar && Storage::disk('public')->exists($usuario->avatar)) {
+                    Storage::disk('public')->delete($usuario->avatar);
+                }
+                $dataUsuario['avatar'] = $request->file('avatar')->store('avatars', 'public');
+            }
+
+            if (!empty($dataUsuario)) {
+                $usuario->fill($dataUsuario);
+                $usuario->save();
+            }
+
+            // 2. Datos de Alumno
+            if ($alumno) {
+                $dataAlumno = Arr::only($validated, [
+                    'nombre',
+                    'apellidoPaterno',
+                    'apellidoMaterno',
+                    'idCarrera',
+                    'semestre',
+                ]);
+
+                if ($request->hasFile('curriculum')) {
+                    if ($alumno->curriculum && Storage::disk('public')->exists($alumno->curriculum)) {
+                        Storage::disk('public')->delete($alumno->curriculum);
+                    }
+                    $dataAlumno['curriculum'] = $request->file('curriculum')->store('curriculums', 'public');
+                }
+
+                if (!empty($dataAlumno)) {
+                    $alumno->update($dataAlumno);
+                }
+            }
+
+            // 3. Datos de Empresa
+            if ($empresa) {
+                $dataEmpresa = Arr::only($validated, [
+                    'nombreEmpresa',
+                    'idIndustria',
+                    'paginaWeb',
+                ]);
+
+                if (!empty($dataEmpresa)) {
+                    $empresa->update($dataEmpresa);
+                }
+            }
+        });
+
+        Log::info('Perfil editado por soporte (administrador)', [
+            'idAdmin'          => $request->user()->idUsuario,
+            'idUsuarioEditado' => $usuario->idUsuario,
+            'campos'           => array_keys($validated),
+        ]);
+
+        try {
+            Notificacion::create([
+                'idUsuario' => (int) $usuario->idUsuario,
+                'titulo'    => 'Perfil actualizado por soporte',
+                'mensaje'   => 'Un administrador ha actualizado datos de tu perfil por motivos de soporte técnico.',
+                'tipo'      => 'soporte_perfil',
+                'data'      => [
+                    'idUsuario' => (int) $usuario->idUsuario,
+                ],
+                'leido'     => false,
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Error al crear notificación de soporte en MongoDB: ' . $e->getMessage());
+        }
+
+        $relaciones = ['rol'];
+        if ($usuario->alumno) {
+            $relaciones[] = 'alumno.carrera';
+            $relaciones[] = 'alumno.habilidades';
+        }
+        if ($usuario->empresa) {
+            $relaciones[] = 'empresa.industria';
+        }
+
+        $usuario->load($relaciones);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Perfil actualizado exitosamente por soporte.',
             'usuario' => $usuario,
         ], 200);
     }
