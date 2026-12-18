@@ -24,6 +24,14 @@ class AuthController extends Controller
             ]);
         }
 
+        if (! $usuario->activo) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tu cuenta ha sido suspendida.',
+                'motivo'  => $usuario->motivo_suspension,
+            ], 403);
+        }
+
         $token = $usuario->createToken('auth_token')->plainTextToken;
 
         // Carga dinámicamente el perfil correspondiente (alumno, empresa o administrador) junto con sus relaciones secundarias

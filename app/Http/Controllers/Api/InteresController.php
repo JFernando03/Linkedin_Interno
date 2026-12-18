@@ -39,21 +39,24 @@ class InteresController extends Controller
             'idAlumno' => $alumno->idUsuario,
         ]);
 
-        // Cargar datos de la empresa
-        $usuario->load('empresa');
-        $nombreEmpresa = $usuario->empresa->nombreEmpresa ?? $usuario->name;
+        // Cargar datos de la empresa (o administrador si aplica)
+        $usuario->load(['empresa', 'administrador']);
+        $nombreEmpresa = $usuario->empresa?->nombreEmpresa
+            ?? $usuario->administrador?->username
+            ?? 'Un administrador';
 
         // 2. Guardar la notificación en MongoDB
         Notificacion::create([
-            'idUsuario' => (int) $alumno->idUsuario,
-            'titulo' => '¡Nuevo interés en tu perfil!',
-            'mensaje' => "La empresa {$nombreEmpresa} ha mostrado interés en tu perfil profesional.",
-            'idEmpresa' => (int) $usuario->idUsuario,
-            'tipo' => 'interes_empresa',
-            'data' => [
-                'idEmpresa' => (int) $usuario->idUsuario
+            'idUsuario'  => (int) $alumno->idUsuario,
+            'titulo'     => '¡Nuevo interés en tu perfil!',
+            'mensaje'    => "La empresa {$nombreEmpresa} ha mostrado interés en tu perfil profesional.",
+            'idEmpresa'  => (int) $usuario->idUsuario,
+            'idAlumno'   => (int) $alumno->idUsuario,
+            'tipo'       => 'interes_empresa',
+            'data'       => [
+                'idEmpresa' => (int) $usuario->idUsuario,
             ],
-            'leido' => false,
+            'leido'      => false,
             'created_at' => Carbon::now(),
             'updated_at' => Carbon::now(),
         ]);

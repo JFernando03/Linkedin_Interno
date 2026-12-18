@@ -105,6 +105,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/postulaciones/{idPostulacion}/estado', [PostulacionController::class, 'updateEstado']);
 
     // Ruta para que el administrador edite el perfil de otro usuario (HU-36)
-    Route::put('/usuarios/{id}/perfil', [PerfilController::class, 'updateByAdmin'])
-        ->whereNumber('id');
+    Route::put('/usuarios/{id}/perfil', [PerfilController::class, 'updateByAdmin'])->whereNumber('id');
+    // Ruta para suspender o reactivar cuentas de usuarios (HU-37)
+    Route::patch('/usuarios/{id}/estado', [PerfilController::class, 'updateEstadoUsuario'])->whereNumber('id');
+    // Ruta para eliminar cuentas de usuarios permanentemente (HU-37)
+    Route::delete('/usuarios/{id}', [PerfilController::class, 'destroyUsuario'])->whereNumber('id');
 });

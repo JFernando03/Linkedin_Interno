@@ -4,9 +4,13 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AdminUpdatePerfilRequest;
+use App\Http\Requests\UpdateEstadoUsuarioRequest;
 use App\Http\Requests\UpdatePerfilRequest;
 use App\Models\User;
 use App\Models\Notificacion;
+use App\Models\Postulacion;
+use App\Models\Publicacion;
+use App\Models\Vacante;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -265,6 +269,202 @@ class PerfilController extends Controller
             'success' => true,
             'message' => 'Perfil actualizado exitosamente por soporte.',
             'usuario' => $usuario,
+        ], 200);
+    }
+    
+    public function updateEstadoUsuario(UpdateEstadoUsuarioRequest $request, int $id)
+    {
+        $usuario = User::find($id);
+
+        if (!$usuario) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Usuario no encontrado.',
+            ], 404);
+        }
+
+        if ((int) $usuario->idRol === 3) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No puedes suspender ni cambiar el estado de una cuenta de administrador.',
+            ], 403);
+        }
+
+        $validated = $request->validated();
+        $activo = $request->boolean('activo');
+
+        DB::transaction(function () use ($usuario, $activo, $validated) {
+            if (!$activo) {
+                $usuario->update([
+                    'activo'            => false,
+                    'motivo_suspension' => $validated['motivo_suspension'] ?? null,
+                    'suspendido_at'     => now(),
+                ]);
+
+                // Cerrar todas sus sesiones activas en Sanctum al instante
+                $usuario->tokens()->delete();
+            } else {
+                $usuario->update([
+                    'activo'            => true,
+                    'motivo_suspension' => null,
+                    'suspendido_at'     => null,
+                ]);
+            }
+        });
+
+        Log::info($activo ? 'Cuenta reactivada por administrador' : 'Cuenta suspendida por administrador', [
+            'idAdmin'          => $request->user()->idUsuario,
+            'idUsuarioDestino' => $usuario->idUsuario,
+            'motivo'           => $usuario->motivo_suspension,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => $activo
+                ? 'Cuenta reactivada exitosamente.'
+                : 'Cuenta suspendida exitosamente.',
+            'usuario' => $usuario->only([
+                'idUsuario',
+                'idRol',
+                'email',
+                'activo',
+                'motivo_suspension',
+                'suspendido_at',
+            ]),
+        ], 200);
+    }
+
+    public function destroyUsuario(Request $request, int $id)
+    {
+        $admin = $request->user();
+
+        if ((int) $admin->idRol !== 3) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No tienes autorización para eliminar cuentas de usuario.',
+            ], 403);
+        }
+
+        $usuario = User::with(['alumno', 'empresa'])->find($id);
+
+        if (!$usuario) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Usuario no encontrado.',
+            ], 404);
+        }
+
+        if ((int) $usuario->idRol === 3) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No puedes eliminar cuentas de administrador.',
+            ], 403);
+        }
+
+        $usuarioId = (int) $usuario->idUsuario;
+        $usuarioEmail = $usuario->email;
+
+        // 1. Recolectar rutas de archivos físicos ANTES de borrar registros en BD
+        $archivosAEliminar = [];
+
+        if ($usuario->avatar) {
+            $archivosAEliminar[] = $usuario->avatar;
+        }
+
+        if ($usuario->alumno && $usuario->alumno->curriculum) {
+            $archivosAEliminar[] = $usuario->alumno->curriculum;
+        }
+
+        $publicaciones = Publicacion::where('idUsuario', $usuarioId)->get();
+        foreach ($publicaciones as $publicacion) {
+            if ($publicacion->multimedia) {
+                $archivosAEliminar[] = $publicacion->multimedia;
+            }
+        }
+
+        $vacantes = Vacante::where('idUsuario', $usuarioId)->get();
+        foreach ($vacantes as $vacante) {
+            if ($vacante->multimedia) {
+                $archivosAEliminar[] = $vacante->multimedia;
+            }
+        }
+
+        $archivosAEliminar = array_unique($archivosAEliminar);
+
+        // 2. Borrar registros en PostgreSQL dentro de una transacción
+        try {
+            DB::transaction(function () use ($usuario, $publicaciones, $vacantes) {
+                // Revocar tokens activos de Sanctum
+                $usuario->tokens()->delete();
+
+                // Postulaciones hechas por el usuario (si es alumno)
+                $usuario->postulaciones()->delete();
+
+                // Postulaciones recibidas en sus vacantes y luego las vacantes (si es empresa)
+                $idsVacantes = $vacantes->pluck('idVacante');
+                if ($idsVacantes->isNotEmpty()) {
+                    Postulacion::whereIn('idVacante', $idsVacantes)->delete();
+                    Vacante::whereIn('idVacante', $idsVacantes)->delete();
+                }
+
+                // Publicaciones del usuario
+                $idsPublicaciones = $publicaciones->pluck('idPublicacion');
+                if ($idsPublicaciones->isNotEmpty()) {
+                    Publicacion::whereIn('idPublicacion', $idsPublicaciones)->delete();
+                }
+
+                // Perfil específico según rol
+                if ($usuario->alumno) {
+                    DB::table('alumno_habilidades')
+                        ->where('idAlumno', $usuario->alumno->idAlumno)
+                        ->delete();
+
+                    $usuario->alumno->delete();
+                }
+
+                if ($usuario->empresa) {
+                    $usuario->empresa->delete();
+                }
+
+                // Finalmente el registro base en usuarios
+                $usuario->delete();
+            });
+        } catch (\Throwable $e) {
+            Log::error('Error al eliminar cuenta de usuario', [
+                'idAdmin'          => $admin->idUsuario,
+                'idUsuarioDestino' => $usuarioId,
+                'error'            => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'No se pudo eliminar la cuenta por una restricción de base de datos o error del servidor.',
+            ], 500);
+        }
+
+        // 3. Borrar archivos físicos SOLO si la transacción en BD tuvo éxito
+        foreach ($archivosAEliminar as $archivo) {
+            if (Storage::disk('public')->exists($archivo)) {
+                Storage::disk('public')->delete($archivo);
+            }
+        }
+
+        // 4. Limpiar notificaciones del usuario en MongoDB sin tumbar la respuesta si falla Mongo
+        try {
+            Notificacion::where('idUsuario', $usuarioId)->delete();
+        } catch (\Throwable $e) {
+            Log::error('Error al eliminar notificaciones del usuario en MongoDB: ' . $e->getMessage());
+        }
+
+        Log::info('Cuenta eliminada permanentemente por administrador', [
+            'idAdmin'          => $admin->idUsuario,
+            'idUsuarioDestino' => $usuarioId,
+            'emailEliminado'   => $usuarioEmail,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Cuenta eliminada exitosamente.',
         ], 200);
     }
 }
