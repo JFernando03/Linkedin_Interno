@@ -50,12 +50,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/perfil', [PerfilController::class, 'update']);
 
     // Ruta para ver el perfil público de cualquier usuario por su ID
-    Route::get('/usuarios/{id}/perfil', [PerfilController::class, 'showPublic']);
+    Route::get('/usuarios/{id}/perfil', [PerfilController::class, 'showPublic'])->whereNumber('id');
 
     //Ruta para agregar una habilidad al alumno
     Route::post('alumnos/habilidades',[HabilidadController::class, 'store']);
     //Ruta para eliminar una habilidad al alumno
-    Route::delete('alumnos/habilidades/{idAlumnoHabilidad}',[HabilidadController::class, 'destroy']);
+    Route::delete('alumnos/habilidades/{idAlumnoHabilidad}',[HabilidadController::class, 'destroy'])->whereNumber('idAlumnoHabilidad');
 
     // Ruta para ver/descargar el currículum
     Route::get('/alumnos/curriculum', [AlumnoController::class, 'verCurriculum']);
@@ -65,18 +65,18 @@ Route::middleware('auth:sanctum')->group(function () {
     //Ruta para crear una publicacion
     Route::post('/publicaciones', [PublicacionController::class,'store']);
     //Ruta para editar una publicacion
-    Route::put('/publicaciones/{idPublicacion}', [PublicacionController::class,'update']);
+    Route::put('/publicaciones/{idPublicacion}', [PublicacionController::class,'update'])->whereNumber('idPublicacion');
     //Ruta para eliminar una publicacion
-    Route::delete('/publicaciones/{idPublicacion}', [PublicacionController::class, 'destroy']);
+    Route::delete('/publicaciones/{idPublicacion}', [PublicacionController::class, 'destroy'])->whereNumber('idPublicacion');
 
     //Ruta para ver publicaciones
     Route::get('/vacantes', [VacanteController::class, 'index']);
     // Ruta para crear vacantes (HU-22)
     Route::post('/vacantes', [VacanteController::class, 'store']);
     //Ruta para editar vacantes (HU-23)
-    Route::put('/vacantes/{id}', [VacanteController::class, 'update']);
+    Route::put('/vacantes/{id}', [VacanteController::class, 'update'])->whereNumber('id');
     //Ruta para eliminar vacantes (HU-24)
-    Route::delete('/vacantes/{id}', [VacanteController::class, 'destroy']);
+    Route::delete('/vacantes/{id}', [VacanteController::class, 'destroy'])->whereNumber('id');
 
     // Ruta de Feed unificado
     Route::get('/feed', [FeedController::class, 'index']);
@@ -89,7 +89,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/mensajes', [ChatController::class, 'enviarMensaje']);
 
     // Ruta para que una empresa muestre interes a un alumno
-    Route::post('/alumnos/{id}/interes', [InteresController::class, 'store']);
+    Route::post('/alumnos/{id}/interes', [InteresController::class, 'store'])->whereNumber('id');
     // Ruta para ver las notificaciones
     Route::get('/notificaciones', [InteresController::class, 'misNotificaciones']);
 
@@ -101,8 +101,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('/postulaciones', [PostulacionController::class, 'store']);
     Route::get('/postulaciones/alumno', [PostulacionController::class, 'indexPostulacionesAlumno']);
-    Route::get('/vacantes/{idVacante}/postulaciones', [PostulacionController::class, 'indexPorVacante']);
-    Route::patch('/postulaciones/{idPostulacion}/estado', [PostulacionController::class, 'updateEstado']);
+    Route::get('/vacantes/{idVacante}/postulaciones', [PostulacionController::class, 'indexPorVacante'])->whereNumber('idVacante');
+    Route::patch('/postulaciones/{idPostulacion}/estado', [PostulacionController::class, 'updateEstado'])->whereNumber('idPostulacion');
 
     // Ruta para que el administrador edite el perfil de otro usuario (HU-36)
     Route::put('/usuarios/{id}/perfil', [PerfilController::class, 'updateByAdmin'])->whereNumber('id');
