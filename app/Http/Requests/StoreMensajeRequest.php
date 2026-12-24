@@ -8,14 +8,13 @@ class StoreMensajeRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        // Asegúrate de que solo usuarios autenticados puedan enviar mensajes
         return true; 
     }
 
     public function rules(): array
     {
         return [
-            'destinatario_id' => 'required|string', // o 'exists:users,id' si manejas IDs relacionales
+            'destinatario_id' => 'bail|required|numeric|integer|exists:usuarios,idUsuario',
             'mensaje' => 'required|string|max:1000',
         ];
     }

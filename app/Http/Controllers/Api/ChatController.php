@@ -43,9 +43,10 @@ class ChatController extends Controller
 
     public function enviarMensaje(StoreMensajeRequest $request){
         $userId = (string) Auth::id();
+        $destinatarioId = (string) $request->destinatario_id;
 
         // Validar que no se envíe un mensaje a sí mismo
-        if ($request->destinatario_id === $userId) {
+        if ($destinatarioId === $userId) {
             return response()->json([
                 'success' => false,
                 'message' => 'No puedes enviarte mensajes a ti mismo.'
@@ -54,7 +55,7 @@ class ChatController extends Controller
 
         $mensaje = Mensaje::create([
             'remitente_id'    => $userId,
-            'destinatario_id' => $request->destinatario_id,
+            'destinatario_id' => $destinatarioId,
             'mensaje'         => $request->mensaje,
             'leido'           => false,
         ]);
