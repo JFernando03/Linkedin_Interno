@@ -193,4 +193,132 @@ class AlumnoTest extends TestCase
                 'message' => 'El archivo físico no se encuentra en el servidor.',
             ]);
     }
+
+    public function test_empresa_y_admin_pueden_listar_alumnos_y_alumno_recibe_403()
+    {
+        $this->crearRol(1, 'Alumno');
+        $this->crearRol(2, 'Empresa');
+        $this->crearRol(3, 'Administrador');
+
+        $idCarrera = $this->crearCarrera();
+        $alumno = $this->crearUsuario(1, 'alumno@test.com');
+        $this->crearAlumnoPerfil($alumno, $idCarrera);
+        $empresa = $this->crearUsuario(2, 'empresa@test.com');
+        $admin = $this->crearUsuario(3, 'admin@test.com');
+
+        $this->actingAs($alumno, 'sanctum')
+            ->getJson('/api/alumnos')
+            ->assertStatus(403);
+
+        $this->actingAs($empresa, 'sanctum')
+            ->getJson('/api/alumnos')
+            ->assertStatus(200)
+            ->assertJson(['success' => true])
+            ->assertJsonCount(1, 'candidatos');
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/alumnos')
+            ->assertStatus(200)
+            ->assertJson(['success' => true])
+            ->assertJsonCount(1, 'candidatos');
+    }
+
+    public function test_index_filtra_por_carrera_semestre_curriculum_y_habilidades()
+    {
+        $this->crearRol(1, 'Alumno');
+        $this->crearRol(2, 'Empresa');
+
+        $idCarrera1 = $this->crearCarrera('Licenciatura en Informática');
+        $idCarrera2 = $this->crearCarrera('Ingeniería de Software');
+        $idNivel = DB::table('niveles')->insertGetId(['nombre' => 'Intermedio'], 'idNivel');
+        $idPhp = DB::table('habilidades')->insertGetId(['nombre' => 'PHP'], 'idHabilidad');
+        $idLaravel = DB::table('habilidades')->insertGetId(['nombre' => 'Laravel'], 'idHabilidad');
+        $idDocker = DB::table('habilidades')->insertGetId(['nombre' => 'Docker'], 'idHabilidad');
+
+        $empresa = $this->crearUsuario(2, 'empresa@test.com');
+
+        $a1 = $this->crearUsuario(1, 'a1@test.com');
+        $this->crearAlumnoPerfil($a1, $idCarrera1, 'curriculums/a1.pdf');
+        $a1Id = DB::table('alumnos')->where('idUsuario', $a1->idUsuario)->value('idAlumno');
+        DB::table('alumno_habilidades')->insert([
+            ['idAlumno' => $a1Id, 'idHabilidad' => $idPhp, 'idNivel' => $idNivel],
+            ['idAlumno' => $a1Id, 'idHabilidad' => $idLaravel, 'idNivel' => $idNivel],
+        ]);
+
+        $a2 = $this->crearUsuario(1, 'a2@test.com');
+        $this->crearAlumnoPerfil($a2, $idCarrera1, '');
+        $a2Id = DB::table('alumnos')->where('idUsuario', $a2->idUsuario)->value('idAlumno');
+        DB::table('alumnos')->where('idAlumno', $a2Id)->update(['semestre' => 5]);
+        DB::table('alumno_habilidades')->insert([
+            ['idAlumno' => $a2Id, 'idHabilidad' => $idPhp, 'idNivel' => $idNivel],
+        ]);
+
+        $a3 = $this->crearUsuario(1, 'a3@test.com');
+        $this->crearAlumnoPerfil($a3, $idCarrera2, null);
+        $a3Id = DB::table('alumnos')->where('idUsuario', $a3->idUsuario)->value('idAlumno');
+        DB::table('alumno_habilidades')->insert([
+            ['idAlumno' => $a3Id, 'idHabilidad' => $idDocker, 'idNivel' => $idNivel],
+        ]);
+
+        // Carrera + semestre
+        $this->actingAs($empresa, 'sanctum')
+            ->getJson("/api/alumnos?idCarrera={$idCarrera1}&semestre=9")
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'candidatos')
+            ->assertJsonPath('candidatos.0.idUsuario', $a1->idUsuario);
+
+        // tiene_curriculum=1 / 0
+        $this->actingAs($empresa, 'sanctum')
+            ->getJson('/api/alumnos?tiene_curriculum=1')
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'candidatos')
+            ->assertJsonPath('candidatos.0.idUsuario', $a1->idUsuario);
+
+        $this->actingAs($empresa, 'sanctum')
+            ->getJson('/api/alumnos?tiene_curriculum=0')
+            ->assertStatus(200)
+            ->assertJsonCount(2, 'candidatos');
+
+        // Habilidades (AND e insensible a mayúsculas)
+        $this->actingAs($empresa, 'sanctum')
+            ->getJson('/api/alumnos?habilidades=php,laravel')
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'candidatos')
+            ->assertJsonPath('candidatos.0.idUsuario', $a1->idUsuario);
+
+        $this->actingAs($empresa, 'sanctum')
+            ->getJson('/api/alumnos?habilidades=PHP')
+            ->assertStatus(200)
+            ->assertJsonCount(2, 'candidatos');
+    }
+
+    public function test_index_escapa_comodines_en_habilidades_y_valida_parametros()
+    {
+        $this->crearRol(1, 'Alumno');
+        $this->crearRol(2, 'Empresa');
+
+        $idCarrera = $this->crearCarrera();
+        $idNivel = DB::table('niveles')->insertGetId(['nombre' => 'Básico'], 'idNivel');
+        $idPhp = DB::table('habilidades')->insertGetId(['nombre' => 'PHP'], 'idHabilidad');
+
+        $empresa = $this->crearUsuario(2, 'empresa@test.com');
+        $alumno = $this->crearUsuario(1, 'alumno@test.com');
+        $this->crearAlumnoPerfil($alumno, $idCarrera);
+        $idAlumno = DB::table('alumnos')->where('idUsuario', $alumno->idUsuario)->value('idAlumno');
+        DB::table('alumno_habilidades')->insert([
+            'idAlumno' => $idAlumno,
+            'idHabilidad' => $idPhp,
+            'idNivel' => $idNivel,
+        ]);
+
+        $this->actingAs($empresa, 'sanctum')
+            ->getJson('/api/alumnos?habilidades=' . urlencode('%_'))
+            ->assertStatus(200)
+            ->assertJsonCount(0, 'candidatos');
+
+        $this->actingAs($empresa, 'sanctum')
+            ->getJson('/api/alumnos?semestre=15&tiene_curriculum=talvez')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['semestre', 'tiene_curriculum']);
+    }
 }

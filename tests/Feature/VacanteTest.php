@@ -94,7 +94,7 @@ class VacanteTest extends TestCase
                 'message' => 'Vacantes obtenidas correctamente',
             ]);
 
-        $items = collect($response->json('vacantes.data'));
+        $items = collect($response->json('data'));
         $propiaJson = $items->firstWhere('idVacante', $vacantePropia->idVacante);
         $ajenaJson = $items->firstWhere('idVacante', $vacanteAjena->idVacante);
 
@@ -301,5 +301,173 @@ class VacanteTest extends TestCase
                 'success' => false,
                 'message' => 'Vacante no encontrada',
             ]);
+    }
+
+    public function test_puede_filtrar_vacantes_por_termino_y_escapar_comodines()
+    {
+        $this->crearRol(2, 'Empresa');
+        $idModalidad = $this->crearModalidad('Remoto');
+        $empresa = $this->crearUsuario(2, 'empresa@test.com');
+
+        $v1 = Vacante::create([
+            'idUsuario' => $empresa->idUsuario,
+            'idModalidad' => $idModalidad,
+            'puesto' => 'Desarrollador PHP',
+            'contenido' => 'Experiencia en API REST',
+            'published_at' => now(),
+        ]);
+
+        $v2 = Vacante::create([
+            'idUsuario' => $empresa->idUsuario,
+            'idModalidad' => $idModalidad,
+            'puesto' => 'Soporte 100% Remoto',
+            'contenido' => 'Atención técnica nivel_1',
+            'published_at' => now()->subMinute(),
+        ]);
+
+        Vacante::create([
+            'idUsuario' => $empresa->idUsuario,
+            'idModalidad' => $idModalidad,
+            'puesto' => 'Analista de Datos',
+            'contenido' => 'SQL y nivelX1',
+            'published_at' => now()->subMinutes(2),
+        ]);
+
+        // Coincidencia por puesto o contenido
+        $this->actingAs($empresa, 'sanctum')
+            ->getJson('/api/vacantes?q=api')
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.idVacante', $v1->idVacante)
+            ->assertJsonPath('meta.total', 1);
+
+        // Escape literal de '%' y '_'
+        $this->actingAs($empresa, 'sanctum')
+            ->getJson('/api/vacantes?q=' . urlencode('100%'))
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.idVacante', $v2->idVacante);
+
+        $this->actingAs($empresa, 'sanctum')
+            ->getJson('/api/vacantes?q=' . urlencode('nivel_1'))
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.idVacante', $v2->idVacante);
+    }
+
+    public function test_puede_filtrar_vacantes_por_modalidad()
+    {
+        $this->crearRol(2, 'Empresa');
+        $idRemoto = $this->crearModalidad('Remoto');
+        $idPresencial = $this->crearModalidad('Presencial');
+        $empresa = $this->crearUsuario(2, 'empresa@test.com');
+
+        $remota = $this->crearVacante($empresa, $idRemoto, 'Backend Remoto');
+        $this->crearVacante($empresa, $idPresencial, 'Soporte Presencial');
+
+        $this->actingAs($empresa, 'sanctum')
+            ->getJson("/api/vacantes?idModalidad={$idRemoto}")
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.idVacante', $remota->idVacante);
+    }
+
+    public function test_puede_filtrar_vacantes_por_rango_de_sueldo_incluyendo_extremos_nulos()
+    {
+        $this->crearRol(2, 'Empresa');
+        $idModalidad = $this->crearModalidad();
+        $empresa = $this->crearUsuario(2, 'empresa@test.com');
+
+        $vacA = Vacante::create([
+            'idUsuario' => $empresa->idUsuario,
+            'idModalidad' => $idModalidad,
+            'puesto' => 'Vacante A',
+            'contenido' => 'Rango bajo',
+            'sueldo_min' => 10000,
+            'sueldo_max' => 15000,
+        ]);
+
+        $vacB = Vacante::create([
+            'idUsuario' => $empresa->idUsuario,
+            'idModalidad' => $idModalidad,
+            'puesto' => 'Vacante B',
+            'contenido' => 'Rango alto',
+            'sueldo_min' => 20000,
+            'sueldo_max' => 30000,
+        ]);
+
+        $vacC = Vacante::create([
+            'idUsuario' => $empresa->idUsuario,
+            'idModalidad' => $idModalidad,
+            'puesto' => 'Vacante C',
+            'contenido' => 'Solo mínimo',
+            'sueldo_min' => 22000,
+            'sueldo_max' => null,
+        ]);
+
+        $vacD = Vacante::create([
+            'idUsuario' => $empresa->idUsuario,
+            'idModalidad' => $idModalidad,
+            'puesto' => 'Vacante D',
+            'contenido' => 'Solo máximo',
+            'sueldo_min' => null,
+            'sueldo_max' => 12000,
+        ]);
+
+        Vacante::create([
+            'idUsuario' => $empresa->idUsuario,
+            'idModalidad' => $idModalidad,
+            'puesto' => 'Vacante E',
+            'contenido' => 'Sin sueldo',
+            'sueldo_min' => null,
+            'sueldo_max' => null,
+        ]);
+
+        $idsMin = collect(
+            $this->actingAs($empresa, 'sanctum')
+                ->getJson('/api/vacantes?sueldo_min=18000')
+                ->assertStatus(200)
+                ->json('data')
+        )->pluck('idVacante')->sort()->values()->all();
+
+        $this->assertSame(
+            collect([$vacB->idVacante, $vacC->idVacante])->sort()->values()->all(),
+            $idsMin
+        );
+
+        $idsMax = collect(
+            $this->actingAs($empresa, 'sanctum')
+                ->getJson('/api/vacantes?sueldo_max=16000')
+                ->assertStatus(200)
+                ->json('data')
+        )->pluck('idVacante')->sort()->values()->all();
+
+        $this->assertSame(
+            collect([$vacA->idVacante, $vacD->idVacante])->sort()->values()->all(),
+            $idsMax
+        );
+
+        $idsRango = collect(
+            $this->actingAs($empresa, 'sanctum')
+                ->getJson('/api/vacantes?sueldo_min=14000&sueldo_max=21000')
+                ->assertStatus(200)
+                ->json('data')
+        )->pluck('idVacante')->sort()->values()->all();
+
+        $this->assertSame(
+            collect([$vacA->idVacante, $vacB->idVacante])->sort()->values()->all(),
+            $idsRango
+        );
+    }
+
+    public function test_index_valida_filtros_invalidos()
+    {
+        $this->crearRol(2, 'Empresa');
+        $empresa = $this->crearUsuario(2, 'empresa@test.com');
+
+        $this->actingAs($empresa, 'sanctum')
+            ->getJson('/api/vacantes?sueldo_min=-100&sueldo_max=abc')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['sueldo_min', 'sueldo_max']);
     }
 }

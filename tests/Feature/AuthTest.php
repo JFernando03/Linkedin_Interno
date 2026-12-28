@@ -92,4 +92,32 @@ class AuthTest extends TestCase
         
         $this->assertCount(0, $user->tokens);
     }
+
+    public function test_usuario_suspendido_no_puede_iniciar_sesion()
+    {
+        $idRol = DB::table('roles')->insertGetId(['rol' => 'Alumno'], 'idRol');
+
+        $user = User::create([
+            'email' => 'suspendido@correo.com',
+            'password' => Hash::make('password123'),
+            'idRol' => $idRol,
+            'telefono' => '6671234567',
+            'activo' => false,
+            'motivo_suspension' => 'Incumplimiento de normas',
+            'suspendido_at' => now(),
+        ]);
+
+        $this->postJson('/api/login', [
+            'email' => 'suspendido@correo.com',
+            'password' => 'password123',
+        ])
+            ->assertStatus(403)
+            ->assertJson([
+                'success' => false,
+                'message' => 'Tu cuenta ha sido suspendida.',
+                'motivo' => 'Incumplimiento de normas',
+            ]);
+
+        $this->assertCount(0, $user->tokens);
+    }
 }

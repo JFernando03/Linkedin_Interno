@@ -233,7 +233,7 @@ class PublicacionTest extends TestCase
         Storage::disk('public')->assertMissing($rutaArchivo);
     }
 
-    public function test_destroy_retorna_404_si_no_existe_o_no_pertenece_al_usuario()
+    public function test_destroy_retorna_403_si_no_existe_o_404_no_pertenece_al_usuario()
     {
         $this->crearRol(1, 'Alumno');
         $dueno = $this->crearUsuario(1, 'dueno@test.com');
@@ -243,14 +243,66 @@ class PublicacionTest extends TestCase
 
         $this->actingAs($otroUsuario, 'sanctum')
             ->deleteJson("/api/publicaciones/{$publicacion->idPublicacion}")
-            ->assertStatus(404)
+            ->assertStatus(403)
             ->assertJson([
                 'success' => false,
-                'message' => 'Publicacion no encontrado',
+                'message' => 'No tienes autorización para eliminar esta publicación',
             ]);
 
         $this->actingAs($dueno, 'sanctum')
             ->deleteJson('/api/publicaciones/999999')
             ->assertStatus(404);
+    }
+
+    public function test_admin_puede_actualizar_y_eliminar_publicacion_ajena_con_multimedia()
+    {
+        Storage::fake('public');
+
+        $this->crearRol(1, 'Alumno');
+        $this->crearRol(3, 'Administrador');
+
+        $alumno = $this->crearUsuario(1, 'alumno@test.com');
+        $admin = $this->crearUsuario(3, 'admin@test.com');
+
+        $rutaAnterior = 'publicaciones/original.jpg';
+        Storage::disk('public')->put($rutaAnterior, 'imagen original');
+
+        $publicacion = $this->crearPublicacion($alumno, 'Original', 'Contenido', $rutaAnterior);
+        $nuevaImagen = UploadedFile::fake()->image('moderada.jpg');
+
+        // Admin edita publicación ajena
+        $this->actingAs($admin, 'sanctum')
+            ->putJson("/api/publicaciones/{$publicacion->idPublicacion}", [
+                'titulo' => 'Editada por admin',
+                'multimedia' => $nuevaImagen,
+            ])
+            ->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'message' => 'Publicación actualizada exitosamente',
+                'publicacion' => [
+                    'idPublicacion' => $publicacion->idPublicacion,
+                    'titulo' => 'Editada por admin',
+                ],
+            ]);
+
+        $publicacion->refresh();
+        Storage::disk('public')->assertMissing($rutaAnterior);
+        Storage::disk('public')->assertExists($publicacion->multimedia);
+        $rutaNueva = $publicacion->multimedia;
+
+        // Admin elimina publicación ajena
+        $this->actingAs($admin, 'sanctum')
+            ->deleteJson("/api/publicaciones/{$publicacion->idPublicacion}")
+            ->assertStatus(200)
+            ->assertJson([
+                'success' => true,
+                'message' => 'Eliminación de publicacion exitosa',
+            ]);
+
+        $this->assertDatabaseMissing('publicaciones', [
+            'idPublicacion' => $publicacion->idPublicacion,
+        ]);
+        Storage::disk('public')->assertMissing($rutaNueva);
     }
 }

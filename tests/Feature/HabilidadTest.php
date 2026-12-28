@@ -217,4 +217,44 @@ class HabilidadTest extends TestCase
                 'message' => 'No se encontró la habilidad en tu perfil.',
             ]);
     }
+
+    public function test_rechaza_habilidad_duplicada_en_mismo_alumno_pero_permite_en_otro()
+    {
+        $this->crearRol(1, 'Alumno');
+        $idCarrera = $this->crearCarrera();
+
+        $alumno1 = $this->crearUsuario(1, 'alumno1@test.com');
+        $this->crearAlumnoPerfil($alumno1, $idCarrera);
+
+        $alumno2 = $this->crearUsuario(1, 'alumno2@test.com');
+        $this->crearAlumnoPerfil($alumno2, $idCarrera);
+
+        $habilidad = Habilidad::create(['nombre' => 'Docker']);
+        $idNivel = $this->crearNivel(1, 'Básico');
+
+        // Primera asignación válida
+        $this->actingAs($alumno1, 'sanctum')
+            ->postJson('/api/alumnos/habilidades', [
+                'idHabilidad' => $habilidad->idHabilidad,
+                'idNivel' => $idNivel,
+            ])
+            ->assertStatus(201);
+
+        // Duplicada para el mismo alumno -> 422
+        $this->actingAs($alumno1, 'sanctum')
+            ->postJson('/api/alumnos/habilidades', [
+                'idHabilidad' => $habilidad->idHabilidad,
+                'idNivel' => $idNivel,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['idHabilidad']);
+
+        // Misma habilidad para otro alumno -> 201
+        $this->actingAs($alumno2, 'sanctum')
+            ->postJson('/api/alumnos/habilidades', [
+                'idHabilidad' => $habilidad->idHabilidad,
+                'idNivel' => $idNivel,
+            ])
+            ->assertStatus(201);
+    }
 }
