@@ -38,7 +38,7 @@ Route::get('/industrias', [IndustriaController::class, 'index']);
 // Ruta para listar el catalogo de modalidades disponibles
 Route::get('/modalidades', [ModalidadController::class, 'index']);
 // Ruta para listar el catalogo de estados postulacion disponibles
-Route::get('/estados-postulaciones', [EstadoPostulacionController::class, 'indexEstados']);
+Route::get('/estados-postulaciones', [EstadoPostulacionController::class, 'index']);
 
 Route::middleware('auth:sanctum')->group(function () {
     //Ruta para logout

@@ -72,6 +72,17 @@ class VacanteController extends Controller
             ->orderByDesc('published_at')
             ->orderByDesc('idVacante')
             ->paginate(10);
+        
+        $usuarioId = $request->user()?->idUsuario;
+
+        $vacantes->through(function ($vacante) use ($usuarioId) {
+            $vacante->setAttribute(
+                'esMia',
+                $usuarioId !== null && (int) $vacante->idUsuario === (int) $usuarioId
+            );
+
+            return $vacante;
+        });
 
         return response()->json([
             'success' => true,
